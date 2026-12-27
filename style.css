@@ -83,6 +83,77 @@
   flex-shrink: 0;
 }
 
+/* ==========================================================================
+   SillyTavern Chat Input Bar Icon (#leftSendForm #tdi-open-btn)
+   Matches sibling .interactable icons while staying compact on mobile.
+   ========================================================================== */
+#leftSendForm #tdi-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bottomFormIconSize, 24px);
+  height: var(--bottomFormIconSize, 24px);
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px;
+  margin: 0;
+  color: var(--SmartThemeBodyColor, #d4d8d2);
+  font-size: var(--bottomFormIconSize, 1.15em);
+  line-height: 1;
+  opacity: 0.7;
+  border-radius: 5px;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: opacity 160ms ease, color 160ms ease, background-color 160ms ease, transform 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+#leftSendForm #tdi-open-btn:hover {
+  opacity: 1;
+  color: var(--tdi-hazard);
+}
+
+#leftSendForm #tdi-open-btn:focus-visible {
+  outline: 2px solid var(--tdi-hazard);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
+#leftSendForm #tdi-open-btn:active {
+  transform: scale(0.92);
+}
+
+/* Highlighted state when Total Drama Island panel is open */
+#leftSendForm #tdi-open-btn.tdi-active,
+#leftSendForm #tdi-open-btn.active {
+  opacity: 1;
+  color: var(--tdi-hazard);
+  background: rgba(234, 179, 8, 0.14);
+}
+
+/* Clean SVG fallback only when FontAwesome isn't loaded (e.g. standalone preview) */
+#leftSendForm #tdi-open-btn.tdi-no-fa::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 21 14 3'/%3E%3Cpath d='M20.5 21 10 3'/%3E%3Cpath d='M15.5 21 12 15l-3.5 6'/%3E%3Cpath d='M2 21h20'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 21 14 3'/%3E%3Cpath d='M20.5 21 10 3'/%3E%3Cpath d='M15.5 21 12 15l-3.5 6'/%3E%3Cpath d='M2 21h20'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+@media (max-width: 640px) {
+  #leftSendForm #tdi-open-btn {
+    width: auto;
+    height: auto;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px;
+  }
+}
+
 /* Drawer Container */
 #tdi-drawer {
   position: fixed;
