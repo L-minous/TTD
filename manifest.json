@@ -1,0 +1,13 @@
+{
+    "display_name": "Total Drama Island — Camp Wawanakwa",
+    "loading_order": 9,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Camp Wawanakwa Dev",
+    "version": "1.0.0",
+    "homePage": "https://github.com/example
+/sillytavern-total-drama-island",
+    "auto_update": false
+}
