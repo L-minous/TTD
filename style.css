@@ -1,0 +1,1386 @@
+/* ==========================================================================
+   Total Drama Island — Camp Wawanakwa (SillyTavern Extension)
+   Aesthetic: Summer Camp Grunge / Reality TV Confessional
+   Scoped strictly to #tdi-* and .tdi-* to prevent host UI collisions.
+   ========================================================================== */
+
+:root {
+  --tdi-bg: #131c16;
+  --tdi-surface: #1b271f;
+  --tdi-surface-2: #223227;
+  --tdi-surface-inset: #101713;
+  --tdi-paper: #e6dfc8;
+  --tdi-paper-ink: #1e241d;
+  --tdi-border: #314638;
+  --tdi-border-strong: #435f4c;
+  --tdi-text: #eef1ea;
+  --tdi-text-muted: #9eb0a2;
+  --tdi-text-dim: #738777;
+  --tdi-hazard: #eab308;
+  --tdi-hazard-ink: #181812;
+  --tdi-orange: #ea580c;
+  --tdi-gopher: #dc2626;
+  --tdi-gopher-soft: rgba(220, 38, 38, 0.16);
+  --tdi-gopher-border: rgba(239, 68, 68, 0.55);
+  --tdi-bass: #3b82f6;
+  --tdi-bass-deep: #1d4ed8;
+  --tdi-bass-soft: rgba(37, 99, 235, 0.18);
+  --tdi-bass-border: rgba(59, 130, 246, 0.55);
+  --tdi-staff: #d97706;
+  --tdi-staff-soft: rgba(217, 119, 6, 0.16);
+  --tdi-staff-border: rgba(245, 158, 11, 0.5);
+  --tdi-unassigned: #64748b;
+  --tdi-unassigned-soft: rgba(100, 116, 139, 0.16);
+  --tdi-ok: #22c55e;
+  --tdi-danger: #ef4444;
+  --tdi-font-display: 'Barlow Condensed', 'Oswald', 'Arial Narrow', sans-serif;
+  --tdi-font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --tdi-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --tdi-radius: 10px;
+  --tdi-radius-sm: 6px;
+}
+
+/* Floating Toggle Button (Standalone SillyTavern mode) */
+#tdi-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 9998;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--tdi-hazard);
+  border-radius: 8px;
+  background: var(--tdi-bg);
+  color: var(--tdi-hazard);
+  font-family: var(--tdi-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease, color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#tdi-fab:hover {
+  background: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+  transform: translateY(-1px);
+}
+
+#tdi-fab:focus-visible {
+  outline: 2px solid var(--tdi-orange);
+  outline-offset: 2px;
+}
+
+#tdi-fab svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+/* Drawer Container */
+#tdi-drawer {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: min(500px, calc(100vw - 24px));
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  background: var(--tdi-bg);
+  color: var(--tdi-text);
+  border: 1px solid var(--tdi-border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+  font-family: var(--tdi-font-body);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  transform: translateX(0);
+  opacity: 1;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
+}
+
+#tdi-drawer.tdi-collapsed {
+  transform: translateX(calc(100% + 28px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+#tdi-drawer.tdi-inline {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  z-index: 10;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+#tdi-drawer *,
+#tdi-drawer *::before,
+#tdi-drawer *::after {
+  box-sizing: border-box;
+}
+
+/* Hazard tape bar */
+.tdi-hazard-strip {
+  height: 5px;
+  width: 100%;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    #eab308,
+    #eab308 10px,
+    #1c241d 10px,
+    #1c241d 20px
+  );
+}
+
+/* Drawer Header */
+.tdi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--tdi-surface);
+  border-bottom: 1px solid var(--tdi-border);
+  flex-shrink: 0;
+}
+
+.tdi-brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tdi-brand-title {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: var(--tdi-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tdi-brand-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--tdi-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tdi-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tdi-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  background: var(--tdi-surface-2);
+  border: 1px solid var(--tdi-border);
+  border-radius: var(--tdi-radius-sm);
+  color: var(--tdi-text);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.tdi-icon-btn:hover {
+  border-color: var(--tdi-hazard);
+  color: var(--tdi-hazard);
+}
+
+.tdi-icon-btn:focus-visible {
+  outline: 2px solid var(--tdi-hazard);
+  outline-offset: 1px;
+}
+
+/* Primary Tabs */
+.tdi-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--tdi-surface);
+  border-bottom: 1px solid var(--tdi-border);
+  flex-shrink: 0;
+}
+
+.tdi-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--tdi-radius-sm);
+  color: var(--tdi-text-muted);
+  font-family: var(--tdi-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.tdi-tab:hover {
+  color: var(--tdi-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tdi-tab.tdi-active {
+  background: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+  border-color: var(--tdi-hazard);
+}
+
+.tdi-tab svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Scrollable Tab Body */
+.tdi-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tdi-border-strong) transparent;
+}
+
+.tdi-body::-webkit-scrollbar {
+  width: 7px;
+}
+
+.tdi-body::-webkit-scrollbar-thumb {
+  background: var(--tdi-border-strong);
+  border-radius: 99px;
+}
+
+/* Toast Banner */
+.tdi-toast {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 9px 12px;
+  border-radius: var(--tdi-radius-sm);
+  background: var(--tdi-paper);
+  color: var(--tdi-paper-ink);
+  border: 1px solid #bdb496;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+/* Common Typography & Section Blocks */
+.tdi-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tdi-section-title {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--tdi-text);
+}
+
+.tdi-muted {
+  color: var(--tdi-text-muted);
+  font-size: 12.5px;
+}
+
+.tdi-mono {
+  font-family: var(--tdi-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tdi-card {
+  background: var(--tdi-surface);
+  border: 1px solid var(--tdi-border);
+  border-radius: var(--tdi-radius);
+  padding: 14px;
+}
+
+.tdi-card-paper {
+  background: var(--tdi-paper);
+  color: var(--tdi-paper-ink);
+  border: 1px solid #b5ab8d;
+  border-radius: var(--tdi-radius);
+  padding: 14px;
+}
+
+.tdi-card-paper .tdi-muted {
+  color: #4f564c;
+}
+
+/* Buttons */
+.tdi-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1px solid var(--tdi-border-strong);
+  background: var(--tdi-surface-2);
+  color: var(--tdi-text);
+  font-family: var(--tdi-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tdi-btn:hover:not(:disabled) {
+  border-color: var(--tdi-hazard);
+  color: var(--tdi-hazard);
+}
+
+.tdi-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.tdi-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tdi-btn:focus-visible {
+  outline: 2px solid var(--tdi-hazard);
+  outline-offset: 1px;
+}
+
+.tdi-btn-primary {
+  background: var(--tdi-hazard);
+  border-color: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+}
+
+.tdi-btn-primary:hover:not(:disabled) {
+  background: #f5c41f;
+  border-color: #f5c41f;
+  color: var(--tdi-hazard-ink);
+}
+
+.tdi-btn-danger {
+  background: var(--tdi-orange);
+  border-color: var(--tdi-orange);
+  color: #fff;
+}
+
+.tdi-btn-danger:hover:not(:disabled) {
+  background: #f97316;
+  border-color: #f97316;
+  color: #fff;
+}
+
+.tdi-btn-sm {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.tdi-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Segmented Controls / Filter Bar */
+.tdi-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--tdi-surface-inset);
+  border: 1px solid var(--tdi-border);
+  border-radius: var(--tdi-radius-sm);
+}
+
+.tdi-filter-btn {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tdi-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tdi-filter-btn.tdi-active {
+  background: var(--tdi-surface-2);
+  color: var(--tdi-text);
+}
+
+/* ========================
+   TAB 1: MAP
+   ======================== */
+.tdi-map-wrap {
+  position: relative;
+  border-radius: var(--tdi-radius);
+  overflow: hidden;
+  border: 1px solid var(--tdi-border-strong);
+  background: #0d2630;
+}
+
+.tdi-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.tdi-pin {
+  cursor: pointer;
+  outline: none;
+}
+
+.tdi-pin-circle {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), fill 140ms ease, stroke 140ms ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.tdi-pin:hover .tdi-pin-circle,
+.tdi-pin:focus-visible .tdi-pin-circle {
+  transform: scale(1.22);
+}
+
+.tdi-pin.tdi-selected .tdi-pin-circle {
+  transform: scale(1.28);
+  stroke: #ffffff;
+  stroke-width: 2.8;
+}
+
+.tdi-pin-label {
+  pointer-events: none;
+  font-family: var(--tdi-font-body);
+  font-size: 11px;
+  font-weight: 700;
+  fill: #f6f8f4;
+  paint-order: stroke;
+  stroke: rgba(11, 19, 15, 0.88);
+  stroke-width: 3.4px;
+  stroke-linejoin: round;
+}
+
+.tdi-loc-quickgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tdi-loc-chip {
+  min-height: 32px;
+  padding: 5px 7px;
+  border: 1px solid var(--tdi-border);
+  border-radius: 5px;
+  background: var(--tdi-surface);
+  color: var(--tdi-text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.tdi-loc-chip:hover {
+  color: var(--tdi-text);
+  border-color: var(--tdi-border-strong);
+}
+
+.tdi-loc-chip.tdi-selected {
+  background: var(--tdi-hazard);
+  border-color: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+  font-weight: 700;
+}
+
+.tdi-loc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tdi-loc-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tdi-loc-name {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--tdi-paper-ink);
+}
+
+.tdi-loc-meta {
+  font-size: 12px;
+  color: #53594e;
+  margin-top: 2px;
+}
+
+.tdi-loc-lore {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #2c3329;
+}
+
+.tdi-loc-present {
+  font-size: 12.5px;
+  color: #363e32;
+  padding-top: 8px;
+  border-top: 1px solid rgba(30, 36, 29, 0.16);
+}
+
+/* ========================
+   TAB 2: CAST
+   ======================== */
+.tdi-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.tdi-cast-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1.5px solid var(--tdi-border);
+  background: var(--tdi-surface);
+  transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.tdi-cast-card.tdi-team-gophers {
+  background: linear-gradient(180deg, var(--tdi-gopher-soft) 0%, var(--tdi-surface) 88%);
+  border-color: var(--tdi-gopher-border);
+}
+
+.tdi-cast-card.tdi-team-bass {
+  background: linear-gradient(180deg, var(--tdi-bass-soft) 0%, var(--tdi-surface) 88%);
+  border-color: var(--tdi-bass-border);
+}
+
+.tdi-cast-card.tdi-team-staff {
+  background: linear-gradient(180deg, var(--tdi-staff-soft) 0%, var(--tdi-surface) 88%);
+  border-color: var(--tdi-staff-border);
+}
+
+.tdi-cast-card.tdi-team-unassigned {
+  background: linear-gradient(180deg, var(--tdi-unassigned-soft) 0%, var(--tdi-surface) 88%);
+  border-color: rgba(148, 163, 184, 0.42);
+}
+
+.tdi-cast-card.tdi-eliminated {
+  opacity: 0.48;
+  filter: grayscale(0.55);
+}
+
+.tdi-cast-name {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--tdi-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tdi-cast-card.tdi-eliminated .tdi-cast-name {
+  text-decoration: line-through;
+}
+
+.tdi-cast-meta {
+  font-size: 11.5px;
+  color: var(--tdi-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.tdi-team-tag {
+  font-weight: 700;
+}
+
+.tdi-team-tag.gophers { color: #fca5a5; }
+.tdi-team-tag.bass { color: #93c5fd; }
+.tdi-team-tag.staff { color: #fcd34d; }
+.tdi-team-tag.unassigned { color: #cbd5e1; }
+
+.tdi-cast-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tdi-mini-btn {
+  flex: 1;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--tdi-border);
+  border-radius: 4px;
+  background: var(--tdi-surface-inset);
+  color: var(--tdi-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tdi-mini-btn:hover {
+  color: var(--tdi-text);
+  border-color: var(--tdi-hazard);
+}
+
+/* ========================
+   TAB 3: TEAM DASHBOARD & ELIMINATION
+   ======================== */
+.tdi-team-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--tdi-radius);
+  border: 1.5px solid var(--tdi-border);
+}
+
+.tdi-team-banner.gophers {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.24), var(--tdi-surface));
+  border-color: var(--tdi-gopher-border);
+}
+
+.tdi-team-banner.bass {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.24), var(--tdi-surface));
+  border-color: var(--tdi-bass-border);
+}
+
+.tdi-team-heading {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tdi-score-big {
+  font-family: var(--tdi-font-mono);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tdi-h2h-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tdi-team-col {
+  padding: 12px;
+  border-radius: var(--tdi-radius);
+  border: 1.5px solid var(--tdi-border);
+  background: var(--tdi-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tdi-team-col.gophers {
+  border-color: var(--tdi-gopher-border);
+}
+
+.tdi-team-col.bass {
+  border-color: var(--tdi-bass-border);
+}
+
+.tdi-team-col-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tdi-border);
+}
+
+.tdi-team-col-title {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.tdi-roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+.tdi-roster-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--tdi-text);
+}
+
+.tdi-roster-list li.is-out {
+  color: var(--tdi-text-dim);
+  text-decoration: line-through;
+}
+
+.tdi-score-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Elimination Huddle Overlay Modal (inside drawer) */
+.tdi-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  background: rgba(7, 11, 9, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.tdi-modal {
+  width: min(520px, 100%);
+  max-height: min(88vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--tdi-bg);
+  color: var(--tdi-text);
+  border: 1.5px solid var(--tdi-orange);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72);
+  font-family: var(--tdi-font-body);
+}
+
+.tdi-modal-header {
+  padding: 12px 16px;
+  background: #231b14;
+  border-bottom: 1px solid #59351c;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tdi-modal-title {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  color: #fdba74;
+}
+
+.tdi-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tdi-huddle-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 180px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: var(--tdi-radius-sm);
+  background: var(--tdi-surface-inset);
+  border: 1px solid var(--tdi-border);
+}
+
+.tdi-bubble {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  max-width: 90%;
+}
+
+.tdi-bubble-user {
+  align-self: flex-end;
+  background: #2d4333;
+  border: 1px solid #486b52;
+  color: #f3f6f1;
+}
+
+.tdi-bubble-npc {
+  align-self: flex-start;
+  background: var(--tdi-surface);
+  border: 1px solid var(--tdi-border);
+  color: var(--tdi-text);
+}
+
+.tdi-bubble-sys {
+  align-self: center;
+  max-width: 100%;
+  text-align: center;
+  background: transparent;
+  color: var(--tdi-hazard);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 6px;
+}
+
+.tdi-bubble-speaker {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tdi-hazard);
+  margin-bottom: 2px;
+}
+
+.tdi-huddle-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.tdi-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1px solid var(--tdi-border-strong);
+  background: var(--tdi-surface-inset);
+  color: var(--tdi-text);
+  font-family: var(--tdi-font-body);
+  font-size: 13.5px;
+}
+
+.tdi-input:focus {
+  outline: none;
+  border-color: var(--tdi-hazard);
+}
+
+.tdi-ballot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tdi-ballot-btn {
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1px solid var(--tdi-border-strong);
+  background: var(--tdi-surface);
+  color: var(--tdi-text);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.tdi-ballot-btn:hover {
+  border-color: var(--tdi-orange);
+  background: rgba(234, 88, 12, 0.16);
+}
+
+.tdi-marshmallow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: var(--tdi-radius-sm);
+  background: var(--tdi-surface);
+  border: 1px solid var(--tdi-border);
+  font-size: 13px;
+}
+
+.tdi-marshmallow-row.eliminated {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: var(--tdi-gopher-border);
+}
+
+/* ========================
+   TAB 4: CHALLENGES & MINIGAMES
+   ======================== */
+.tdi-game-catalog {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tdi-game-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1px solid var(--tdi-border);
+  background: var(--tdi-surface);
+  color: var(--tdi-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.tdi-game-tile:hover {
+  border-color: var(--tdi-hazard);
+  transform: translateY(-1px);
+}
+
+.tdi-game-tile strong {
+  font-family: var(--tdi-font-display);
+  font-size: 17px;
+  line-height: 1.05;
+}
+
+.tdi-game-tile span {
+  font-size: 11.5px;
+  color: var(--tdi-text-muted);
+}
+
+.tdi-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--tdi-radius);
+  border: 1.5px solid var(--tdi-hazard);
+  background: var(--tdi-surface-inset);
+}
+
+.tdi-arena-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tdi-border);
+  font-family: var(--tdi-font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tdi-meter {
+  width: 100%;
+  height: 12px;
+  border-radius: 99px;
+  background: #233028;
+  overflow: hidden;
+  border: 1px solid var(--tdi-border);
+}
+
+.tdi-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--tdi-hazard);
+  transition: width 90ms linear, background-color 140ms ease;
+}
+
+.tdi-meter-fill.danger { background: var(--tdi-danger); }
+.tdi-meter-fill.safe { background: var(--tdi-ok); }
+
+/* Minigame 1: Cliff Dive */
+.tdi-cliff-stage {
+  position: relative;
+  height: 220px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #273742 0%, #1c3a47 36%, #0b4a5e 66%, #062b38 100%);
+  border: 1px solid var(--tdi-border);
+  touch-action: manipulation;
+}
+
+/* Minigame 2: Awake-a-Thon */
+.tdi-awake-stage {
+  position: relative;
+  height: 220px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 35%, #2a392d, #121a14);
+  border: 1px solid var(--tdi-border);
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.tdi-awake-btn {
+  position: absolute;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  transition: transform 90ms ease;
+}
+
+.tdi-awake-btn.wake {
+  background: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+  border: 2px solid #fff3b0;
+}
+
+.tdi-awake-btn.decoy {
+  background: #334155;
+  color: #cbd5e1;
+  border: 2px solid #64748b;
+}
+
+/* Minigame 3: Dodgebrawl Grid */
+.tdi-dodge-grid {
+  display: grid;
+  gap: 7px;
+  max-width: 300px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.tdi-dodge-cell {
+  aspect-ratio: 1 / 1;
+  min-height: 58px;
+  border-radius: 8px;
+  border: 1.5px solid var(--tdi-border-strong);
+  background: #1b2a22;
+  color: var(--tdi-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: background-color 110ms ease, border-color 110ms ease, transform 90ms ease;
+  touch-action: manipulation;
+}
+
+.tdi-dodge-cell.warn {
+  background: rgba(234, 179, 8, 0.28);
+  border-color: var(--tdi-hazard);
+  color: #fef08a;
+}
+
+.tdi-dodge-cell.fire {
+  background: rgba(220, 38, 38, 0.56);
+  border-color: #f87171;
+  color: #fff;
+}
+
+.tdi-dodge-cell.player {
+  background: rgba(34, 197, 94, 0.28);
+  border-color: #4ade80;
+  box-shadow: inset 0 0 0 2px rgba(74, 222, 128, 0.35);
+}
+
+.tdi-dodge-cell.player.fire {
+  background: rgba(220, 38, 38, 0.85);
+  border-color: #fff;
+}
+
+.tdi-dodge-cell.bonus {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.16);
+}
+
+/* Minigame 4: Chef Feast */
+.tdi-feast-track {
+  position: relative;
+  height: 28px;
+  border-radius: 6px;
+  background: #231f1a;
+  border: 1px solid var(--tdi-border-strong);
+  overflow: hidden;
+}
+
+.tdi-feast-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(34, 197, 94, 0.36);
+  border-left: 2px solid #4ade80;
+  border-right: 2px solid #4ade80;
+}
+
+.tdi-feast-needle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  border-radius: 2px;
+  background: var(--tdi-hazard);
+  transform: translateX(-50%);
+}
+
+.tdi-dish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tdi-dish-btn {
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1.5px solid var(--tdi-border-strong);
+  background: var(--tdi-surface);
+  color: var(--tdi-text);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tdi-dish-btn.flash {
+  background: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+  border-color: #fff3b0;
+}
+
+/* Minigame 5: Blindfolded Trust Maze */
+.tdi-maze-grid {
+  display: grid;
+  gap: 5px;
+  max-width: 280px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.tdi-maze-cell {
+  aspect-ratio: 1 / 1;
+  min-height: 40px;
+  border-radius: 5px;
+  border: 1px solid var(--tdi-border);
+  background: #17231c;
+  color: var(--tdi-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tdi-maze-cell.path-peek {
+  background: rgba(234, 179, 8, 0.34);
+  border-color: var(--tdi-hazard);
+  color: #fef08a;
+}
+
+.tdi-maze-cell.visited {
+  background: rgba(34, 197, 94, 0.25);
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+
+.tdi-maze-cell.trap-hit {
+  background: rgba(220, 38, 38, 0.55);
+  border-color: #f87171;
+  color: #fff;
+}
+
+.tdi-maze-cell.goal {
+  background: rgba(59, 130, 246, 0.32);
+  border-color: #60a5fa;
+  color: #dbeafe;
+}
+
+.tdi-maze-cell.current {
+  background: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+  border-color: #fff;
+}
+
+.tdi-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-template-rows: repeat(2, 46px);
+  gap: 6px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* Minigame 6: Bear Escape QTE */
+.tdi-qte-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 12px;
+  border-radius: 8px;
+  background: #1c1613;
+  border: 1px solid #573623;
+}
+
+.tdi-qte-target {
+  font-family: var(--tdi-font-display);
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--tdi-hazard);
+  line-height: 1;
+}
+
+.tdi-qte-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.tdi-qte-btn {
+  min-height: 52px;
+  border-radius: 8px;
+  border: 1.5px solid var(--tdi-border-strong);
+  background: var(--tdi-surface);
+  color: var(--tdi-text);
+  font-family: var(--tdi-font-display);
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tdi-qte-btn.is-active {
+  border-color: var(--tdi-hazard);
+  background: var(--tdi-hazard);
+  color: var(--tdi-hazard-ink);
+}
+
+/* Outcome Card */
+.tdi-outcome-card {
+  padding: 14px;
+  border-radius: var(--tdi-radius);
+  border: 1.5px solid var(--tdi-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tdi-outcome-card.win {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: #4ade80;
+}
+
+.tdi-outcome-card.loss {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: #f87171;
+}
+
+/* Mobile Responsive Sheet (Android / Samsung Viewports) */
+@media (max-width: 640px) {
+  #tdi-drawer:not(.tdi-inline) {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100vw;
+    height: min(88dvh, 88vh);
+    border-radius: 16px 16px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  #tdi-drawer:not(.tdi-inline).tdi-collapsed {
+    transform: translateY(105%);
+  }
+
+  .tdi-roster-grid,
+  .tdi-h2h-grid,
+  .tdi-game-catalog,
+  .tdi-ballot-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tdi-loc-quickgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tdi-tab {
+    min-height: 44px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .tdi-btn {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tdi-drawer,
+  #tdi-fab,
+  .tdi-pin-circle,
+  .tdi-meter-fill {
+    transition: none !important;
+  }
+}
