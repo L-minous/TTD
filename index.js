@@ -1768,14 +1768,114 @@ export function initTdiExtension(options = {}) {
     render();
   };
 
+  const syncOpenButtonState = () => {
+    const btn = document.getElementById('tdi-open-btn');
+    if (!btn) return;
+    btn.classList.toggle('tdi-active', isOpen);
+    btn.classList.toggle('active', isOpen);
+    btn.setAttribute('aria-expanded', String(isOpen));
+    btn.setAttribute('title', isOpen ? 'Close Total Drama Island' : 'Open Total Drama Island');
+  };
+
   const toggleDrawer = (force) => {
-    if (inline) return;
-    isOpen = typeof force === 'boolean' ? force : !isOpen;
+    if (inline) {
+      // In embedded preview mode, keep active tab highlighted and focus drawer
+      drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      drawer.focus?.();
+      SoundFX.click();
+      return;
+    }
+    const nextOpen = typeof force === 'boolean' ? force : !isOpen;
+    if (nextOpen && !state.activeTab) {
+      state.activeTab = 'map';
+      persistState(state);
+    }
+    isOpen = nextOpen;
     drawer.classList.toggle('tdi-collapsed', !isOpen);
+    syncOpenButtonState();
     SoundFX.click();
   };
 
   if (fab) fab.onclick = () => toggleDrawer();
+
+  /* ---- Inject Toggle Icon into SillyTavern #leftSendForm ---- */
+  let leftBarObserver = null;
+  let leftBarRetryTimer = null;
+
+  const hasFontAwesome = () => {
+    try {
+      const probe = document.createElement('i');
+      probe.className = 'fa-solid fa-tent';
+      probe.style.cssText = 'position:absolute;opacity:0;pointer-events:none;';
+      document.body.appendChild(probe);
+      const fontFamily = window.getComputedStyle(probe).fontFamily || '';
+      probe.remove();
+      return /font\s*awesome/i.test(fontFamily);
+    } catch {
+      return true;
+    }
+  };
+
+  const injectLeftSendFormButton = () => {
+    const leftForm = document.getElementById('leftSendForm');
+    if (!leftForm) return false;
+
+    let btn = document.getElementById('tdi-open-btn');
+    if (!btn) {
+      btn = document.createElement('div');
+      btn.id = 'tdi-open-btn';
+      btn.className = 'fa-solid fa-tent interactable';
+      btn.title = isOpen ? 'Close Total Drama Island' : 'Open Total Drama Island';
+      btn.setAttribute('role', 'button');
+      btn.setAttribute('tabindex', '0');
+      btn.setAttribute('aria-label', 'Toggle Total Drama Island');
+      if (!hasFontAwesome()) {
+        btn.classList.add('tdi-no-fa');
+      }
+      leftForm.appendChild(btn);
+    }
+
+    // Bind fresh click/keyboard handlers so remounts stay synchronized
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDrawer();
+    };
+    btn.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleDrawer();
+      }
+    };
+
+    syncOpenButtonState();
+    return true;
+  };
+
+  if (!injectLeftSendFormButton()) {
+    let attempts = 0;
+    leftBarRetryTimer = window.setInterval(() => {
+      attempts += 1;
+      if (injectLeftSendFormButton() || attempts >= 30) {
+        window.clearInterval(leftBarRetryTimer);
+        leftBarRetryTimer = null;
+      }
+    }, 500);
+
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      leftBarObserver = new MutationObserver(() => {
+        if (injectLeftSendFormButton()) {
+          leftBarObserver.disconnect();
+          leftBarObserver = null;
+          if (leftBarRetryTimer) {
+            window.clearInterval(leftBarRetryTimer);
+            leftBarRetryTimer = null;
+          }
+        }
+      });
+      leftBarObserver.observe(document.body, { childList: true, subtree: true });
+    }
+  }
 
   /* ---- Elimination Huddle & Marshmallow Ceremony Modal ---- */
   function openEliminationModal() {
@@ -2671,6 +2771,10 @@ export function initTdiExtension(options = {}) {
     },
     destroy: () => {
       if (activeMinigameCleanup) activeMinigameCleanup();
+      if (leftBarRetryTimer) window.clearInterval(leftBarRetryTimer);
+      if (leftBarObserver) leftBarObserver.disconnect();
+      const openBtn = document.getElementById('tdi-open-btn');
+      if (openBtn) openBtn.remove();
       if (fab) fab.remove();
       drawer.remove();
     }
@@ -2682,7 +2786,11 @@ window.TDIExtension = { initTdiExtension, EXTENSION_NAME, LOCATIONS, MINIGAMES }
 
 // Auto-initialize automatically when loaded inside real SillyTavern
 if (typeof window !== 'undefined' && !window.__TDI_SKIP_AUTO_INIT__) {
-  if (document.readyState === 'loading') {
+  if (typeof window.jQuery === 'function') {
+    window.jQuery(async () => {
+      initTdiExtension();
+    });
+  } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => initTdiExtension());
   } else {
     initTdiExtension();
