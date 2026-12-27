@@ -1,141 +1,84 @@
-const TAB_ALIASES = {
-  map: 'map',
-  island: 'map',
-  cast: 'cast',
-  roster: 'cast',
-  lorebook: 'cast',
-  team: 'team',
-  teams: 'team',
-  elimination: 'team',
-  challenges: 'challenges',
-  challenge: 'challenges',
-  game: 'challenges',
-  games: 'challenges',
-  minigame: 'challenges',
-  minigames: 'challenges'
+const handleToggleButtonClick = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  toggleDrawer(); // Shared with /tdi and #tdi-fab (includes 200ms debounce)
 };
 
-const handleSlashSubcommand = (rawArgs) => {
-  const token = String(rawArgs || '').trim().toLowerCase().split(/\s+/)[0] || '';
-  if (!token || token === 'toggle') {
-    const nowOpen = toggleDrawer();
-    return nowOpen
-      ? `Camp Wawanakwa panel opened (${state.activeTab || 'map'} tab).`
-      : 'Camp Wawanakwa panel closed.';
-  }
-  if (token === 'open' || token === 'show') {
-    toggleDrawer(true);
-    return `Camp Wawanakwa panel opened (${state.activeTab || 'map'} tab).`;
-  }
-  if (token === 'close' || token === 'hide') {
-    toggleDrawer(false);
-    return 'Camp Wawanakwa panel closed.';
-  }
-  if (TAB_ALIASES[token]) {
-    const targetTab = TAB_ALIASES[token];
-    setTab(targetTab);
-    toggleDrawer(true);
-    return `Camp Wawanakwa opened to ${targetTab} tab.`;
-  }
-  const usage = 'Usage: /tdi [map|cast|team|challenges|open|close|toggle]';
-  toggleDrawer(true);
-  showToast(usage);
-  return usage;
-};
+let leftBarRetryTimer = null;
 
-let tdiSlashRegistered = false;
-
-function dispatchTdiSlashCommand(_args, value) {
-  let controller = window.__TDI_ACTIVE_CONTROLLER__;
-  if (!controller || typeof controller.isMounted !== 'function' || !controller.isMounted()) {
-    controller = initTdiExtension({ autoOpen: false });
-  }
-  return controller.handleCommand(value);
-}
-
-async function resolveSlashCommandApi() {
-  const ctx = getSTContext();
-  if (ctx && ctx.SlashCommandParser && ctx.SlashCommand) {
-    return {
-      SlashCommandParser: ctx.SlashCommandParser,
-      SlashCommand: ctx.SlashCommand,
-      SlashCommandArgument: ctx.SlashCommandArgument || null,
-      ARGUMENT_TYPE: ctx.ARGUMENT_TYPE || null
-    };
-  }
-  if (window.SlashCommandParser && window.SlashCommand) {
-    return {
-      SlashCommandParser: window.SlashCommandParser,
-      SlashCommand: window.SlashCommand,
-      SlashCommandArgument: window.SlashCommandArgument || null,
-      ARGUMENT_TYPE: window.ARGUMENT_TYPE || null
-    };
-  }
+const hasFontAwesome = () => {
   try {
-    const [parserMod, cmdMod, argMod] = await Promise.all([
-      import('../../../slash-commands/SlashCommandParser.js'),
-      import('../../../slash-commands/SlashCommand.js'),
-      import('../../../slash-commands/SlashCommandArgument.js').catch(() => ({}))
-    ]);
-    if (parserMod?.SlashCommandParser && cmdMod?.SlashCommand) {
-      return {
-        SlashCommandParser: parserMod.SlashCommandParser,
-        SlashCommand: cmdMod.SlashCommand,
-        SlashCommandArgument: argMod?.SlashCommandArgument || null,
-        ARGUMENT_TYPE: argMod?.ARGUMENT_TYPE || null
-      };
-    }
+    const probe = document.createElement('i');
+    probe.className = 'fa-solid fa-tent';
+    probe.style.cssText = 'position:absolute;opacity:0;pointer-events:none;';
+    document.body.appendChild(probe);
+    const fontFamily = window.getComputedStyle(probe).fontFamily || '';
+    probe.remove();
+    return /font\s*awesome/i.test(fontFamily);
   } catch {
-    // Safe fallback outside a SillyTavern directory tree
+    return true;
   }
-  return null;
+};
+
+const injectLeftSendFormButton = () => {
+  const leftForm = document.getElementById('leftSendForm');
+  if (!leftForm) return false;
+
+  let openBtn = document.getElementById('tdi-open-btn');
+  if (!openBtn) {
+    openBtn = document.createElement('div');
+    openBtn.id = 'tdi-open-btn';
+    openBtn.className = 'fa-solid fa-tent interactable';
+    openBtn.title = isOpen ? 'Close Total Drama Island' : 'Open Total Drama Island';
+    openBtn.setAttribute('role', 'button');
+    openBtn.setAttribute('tabindex', '0');
+    openBtn.setAttribute('aria-label', 'Toggle Total Drama Island');
+    if (!hasFontAwesome()) {
+      openBtn.classList.add('tdi-no-fa');
+    }
+    leftForm.appendChild(openBtn);
+  }
+
+  openBtn.onclick = handleToggleButtonClick;
+  openBtn.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      handleToggleButtonClick(e);
+    }
+  };
+  syncOpenButtonState();
+  return true;
+};
+
+if (!injectLeftSendFormButton()) {
+  let attempts = 0;
+  const maxAttempts = 20;
+  leftBarRetryTimer = window.setInterval(() => {
+    attempts += 1;
+    if (injectLeftSendFormButton() || attempts >= maxAttempts) {
+      window.clearInterval(leftBarRetryTimer);
+      leftBarRetryTimer = null;
+    }
+  }, 300);
 }
 
-export async function registerTdiSlashCommand() {
-  if (tdiSlashRegistered) return true;
-  try {
-    const api = await resolveSlashCommandApi();
-    if (api && typeof api.SlashCommandParser?.addCommandObject === 'function' && typeof api.SlashCommand?.fromProps === 'function') {
-      const { SlashCommandParser, SlashCommand, SlashCommandArgument, ARGUMENT_TYPE } = api;
-      const unnamedArgumentList = [];
-      if (SlashCommandArgument && typeof SlashCommandArgument.fromProps === 'function') {
-        unnamedArgumentList.push(
-          SlashCommandArgument.fromProps({
-            description: 'Optional subcommand: map, cast, team, challenges, open, close, or toggle',
-            typeList: ARGUMENT_TYPE ? [ARGUMENT_TYPE.STRING] : ['string'],
-            isRequired: false,
-            enumList: ['toggle', 'open', 'close', 'map', 'cast', 'team', 'challenges']
-          })
-        );
-      }
-      SlashCommandParser.addCommandObject(
-        SlashCommand.fromProps({
-          name: 'tdi',
-          aliases: ['wawanakwa'],
-          callback: (namedArgs, value) => dispatchTdiSlashCommand(namedArgs, value),
-          unnamedArgumentList,
-          returns: 'status message confirming panel action',
-          helpString: 'Open, toggle, or jump to a tab in the Total Drama Island (Camp Wawanakwa) panel.'
-        })
-      );
-      tdiSlashRegistered = true;
-      return true;
+// Auto-initialize: mount UI & inject #tdi-open-btn FIRST, then isolate /tdi registration
+if (typeof window !== 'undefined' && !window.__TDI_SKIP_AUTO_INIT__) {
+  const boot = () => {
+    initTdiExtension({ autoOpen: false });
+
+    try {
+      Promise.resolve(registerTdiSlashCommand()).catch((err) => {
+        console.warn('[TDI] Slash command registration failed safely:', err);
+      });
+    } catch (err) {
+      console.warn('[TDI] Slash command registration error caught safely:', err);
     }
-    const ctx = getSTContext();
-    if (ctx && typeof ctx.registerSlashCommand === 'function') {
-      ctx.registerSlashCommand(
-        'tdi',
-        (namedArgs, value) => dispatchTdiSlashCommand(namedArgs, value),
-        ['wawanakwa'],
-        '<span class="monospace">(optional: map|cast|team|challenges|open|close|toggle)</span> — Toggle or open the Camp Wawanakwa panel.',
-        true,
-        true
-      );
-      tdiSlashRegistered = true;
-      return true;
-    }
-  } catch (err) {
-    console.warn('[TDI] Failed to register /tdi slash command:', err);
+  };
+  if (typeof window.jQuery === 'function') {
+    window.jQuery(boot);
+  } else if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
   }
-  return false;
 }
