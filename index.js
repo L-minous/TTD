@@ -818,17 +818,18 @@ function renderIslandSvg(state) {
     }
   });
 
-  const pinsMarkup = LOCATIONS.map((loc) => {
+  const pinsMarkup = LOCATIONS.map((loc, idx) => {
     const isSelected = loc.id === selectedLoc;
     const isUserHere = loc.id === userLoc;
     const count = counts[loc.id] || 0;
-    const r = isSelected ? 11.5 : 8.5;
+    const r = isSelected ? 13 : 10.5;
     return `
-      <g class="tdi-pin ${isSelected ? 'tdi-selected' : ''}" data-loc-id="${loc.id}" role="button" tabindex="0" aria-label="${escapeHtml(loc.name)}">
-        <circle cx="${loc.x}" cy="${loc.y}" r="22" fill="transparent" />
+      <g class="tdi-pin ${isSelected ? 'tdi-selected' : ''}" data-loc-id="${loc.id}" role="button" tabindex="0" aria-label="${idx + 1}. ${escapeHtml(loc.name)}">
+        <circle cx="${loc.x}" cy="${loc.y}" r="24" fill="transparent" />
         ${isUserHere ? `<circle cx="${loc.x}" cy="${loc.y}" r="${r + 5}" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="3 2" />` : ''}
         <circle class="tdi-pin-circle" cx="${loc.x}" cy="${loc.y}" r="${r}" fill="${loc.color}" stroke="#101812" stroke-width="2.2" />
-        ${count > 0 ? `<text x="${loc.x}" y="${loc.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#101812" pointer-events="none">${count}</text>` : ''}
+        <text x="${loc.x}" y="${loc.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#101812" pointer-events="none">${idx + 1}</text>
+        ${count > 0 ? `<circle cx="${loc.x + r - 1}" cy="${loc.y - r + 1}" r="6" fill="#101812" stroke="#eab308" stroke-width="1.4" pointer-events="none" /><text x="${loc.x + r - 1}" y="${loc.y - r + 4}" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fde047" pointer-events="none">${count}</text>` : ''}
         <text class="tdi-pin-label" x="${loc.x + loc.labelDx}" y="${loc.y + loc.labelDy}" text-anchor="${loc.anchor}">${escapeHtml(loc.short)}</text>
       </g>
     `;
@@ -1753,6 +1754,25 @@ export function initTdiExtension(options = {}) {
   const isMobileViewport = () =>
     typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
 
+  let activeModalBackdrop = null;
+
+  const closeAllModals = () => {
+    if (activeModalBackdrop && activeModalBackdrop.parentNode) {
+      activeModalBackdrop.remove();
+    }
+    activeModalBackdrop = null;
+    document.querySelectorAll('.tdi-modal-backdrop').forEach((el) => el.remove());
+  };
+
+  const resetSubViews = () => {
+    closeAllModals();
+    if (activeMinigameCleanup) {
+      activeMinigameCleanup();
+      activeMinigameCleanup = null;
+    }
+    activeOutcome = null;
+  };
+
   const isInsideTdiUi = (target) => {
     if (!target || typeof target.closest !== 'function') return false;
     return Boolean(
@@ -1913,13 +1933,39 @@ export function initTdiExtension(options = {}) {
     }, 300);
   }
 
+  // Close cleanly when pressing Escape (unless focus is inside an input/textarea/select)
+  const handleEscapeKey = (e) => {
+    if (e.key !== 'Escape') return;
+    const active = document.activeElement;
+    const tag = active && active.tagName ? active.tagName.toLowerCase() : '';
+    const isTyping =
+      tag === 'input' ||
+      tag === 'textarea' ||
+      tag === 'select' ||
+      Boolean(active && active.isContentEditable);
+    if (isTyping) return;
+
+    if (activeModalBackdrop && document.body.contains(activeModalBackdrop)) {
+      e.preventDefault();
+      closeAllModals();
+      render();
+      return;
+    }
+
+    if (isOpen) {
+      e.preventDefault();
+      resetSubViews();
+      toggleDrawer(false, { bypassDebounce: true });
+    }
+  };
+  document.addEventListener('keydown', handleEscapeKey);
+
   // Safe document-level outside-click guard (ignores panel, modal, FAB, and icon button)
   const handleDocumentOutsideClick = (e) => {
     if (!isOpen || inline) return;
     if (Date.now() - lastToggleAt < TOGGLE_DEBOUNCE_MS) return;
     if (isInsideTdiUi(e.target)) return;
-    // On mobile full-screen overlay, require explicit close button or /tdi command
-    if (isMobileViewport()) return;
+    resetSubViews();
     toggleDrawer(false);
   };
   document.addEventListener('click', handleDocumentOutsideClick);
@@ -2014,14 +2060,22 @@ export function initTdiExtension(options = {}) {
     let ceremonyResult = null;
     let revealedCount = 0;
 
+    closeAllModals();
     const backdrop = document.createElement('div');
     backdrop.className = 'tdi-modal-backdrop';
+    activeModalBackdrop = backdrop;
     document.body.appendChild(backdrop);
 
     const closeModal = () => {
-      backdrop.remove();
+      closeAllModals();
       render();
     };
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) {
+        closeModal();
+      }
+    });
 
     const renderModal = () => {
       const tensionLabel = baseTargetRisk >= 34 ? 'High tension' : baseTargetRisk >= 22 ? 'Uneasy' : 'Calm';
@@ -2273,9 +2327,10 @@ export function initTdiExtension(options = {}) {
       </div>
 
       <div class="tdi-loc-quickgrid">
-        ${LOCATIONS.map((l) => `
+        ${LOCATIONS.map((l, idx) => `
           <button type="button" class="tdi-loc-chip ${l.id === loc.id ? 'tdi-selected' : ''}" data-loc-id="${l.id}">
-            ${escapeHtml(l.short)}
+            <span class="tdi-loc-dot" style="background:${l.color};" aria-hidden="true">${idx + 1}</span>
+            <span class="tdi-loc-chip-text">${escapeHtml(l.short)}</span>
           </button>
         `).join('')}
       </div>
@@ -2616,7 +2671,7 @@ export function initTdiExtension(options = {}) {
         </div>
         <div class="tdi-header-actions">
           <button type="button" class="tdi-icon-btn" id="tdi-mute-btn" title="${SoundFX.muted ? 'Unmute sound effects' : 'Mute sound effects'}" aria-label="Toggle sound effects">${SoundFX.muted ? ICONS.mute : ICONS.volume}</button>
-          ${!inline ? `<button type="button" class="tdi-icon-btn" id="tdi-close-btn" aria-label="Collapse drawer">${ICONS.close}</button>` : ''}
+          <button type="button" id="tdi-close-btn" class="tdi-close-btn" aria-label="Close Total Drama Island menu">✕</button>
         </div>
       </div>
 
@@ -2635,7 +2690,14 @@ export function initTdiExtension(options = {}) {
 
     // Global header & tab listeners
     const closeBtn = drawer.querySelector('#tdi-close-btn');
-    if (closeBtn) closeBtn.onclick = () => toggleDrawer(false);
+    if (closeBtn) {
+      closeBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        resetSubViews();
+        toggleDrawer(false, { bypassDebounce: true });
+      };
+    }
 
     drawer.querySelector('#tdi-mute-btn').onclick = () => {
       SoundFX.muted = !SoundFX.muted;
@@ -2883,12 +2945,13 @@ export function initTdiExtension(options = {}) {
       render();
     },
     destroy: () => {
-      if (activeMinigameCleanup) activeMinigameCleanup();
+      resetSubViews();
       if (leftBarRetryTimer) {
         window.clearInterval(leftBarRetryTimer);
         leftBarRetryTimer = null;
       }
       document.removeEventListener('click', handleDocumentOutsideClick);
+      document.removeEventListener('keydown', handleEscapeKey);
       window.removeEventListener('resize', handleViewportResize);
       document.documentElement.classList.remove('tdi-scroll-lock');
       document.body.classList.remove('tdi-scroll-lock');
