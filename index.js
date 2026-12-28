@@ -489,51 +489,124 @@ async function sendActionToChat(text, { autoSend = true, role = 'user', triggerG
 /* ==========================================================================
    5. World Info / Lorebook Scanner
    ========================================================================== */
+function isStaffRole(role) {
+  return role === 'Host' || role === 'Staff' || role === 'Host/Staff';
+}
+
+function normalizeEntriesList(rawEntries) {
+  if (!rawEntries) return [];
+  if (Array.isArray(rawEntries)) {
+    return rawEntries.filter((entry) => entry && typeof entry === 'object');
+  }
+  if (typeof rawEntries === 'object') {
+    return Object.values(rawEntries).filter((entry) => entry && typeof entry === 'object');
+  }
+  return [];
+}
+
+function normalizeEntryKeys(entry) {
+  const raw = entry.keys ?? entry.key ?? [];
+  if (Array.isArray(raw)) {
+    return raw.map((k) => String(k || '').trim()).filter(Boolean);
+  }
+  return String(raw)
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean);
+}
+
 async function readBoundLorebookEntries() {
   const ctx = getSTContext();
-  if (!ctx) return { bookName: 'No Context', entries: [] };
+  if (!ctx) return { bookName: 'No Context', entries: [], sourceNames: [] };
 
   // Simulator / custom adapter hook
   if (typeof ctx.__tdiGetWorldInfo === 'function') {
-    return await ctx.__tdiGetWorldInfo();
+    const res = await ctx.__tdiGetWorldInfo();
+    const list = normalizeEntriesList(res?.entries);
+    return {
+      bookName: res?.bookName || 'Bound Lorebook',
+      entries: list,
+      sourceNames: [res?.bookName || 'Bound Lorebook']
+    };
   }
 
-  const collected = [];
-  let bookName = '';
+  // Safely import SillyTavern's built-in world-info.js module if available
+  let worldInfoMod = null;
+  try {
+    const wiPath = '../../../world-info.js';
+    worldInfoMod = await import(wiPath);
+  } catch {
+    worldInfoMod = null;
+  }
 
-  // 1) Try SillyTavern v1.12+ loadWorldInfo on character/chat lorebooks
   const candidateNames = [];
-  if (ctx.chatMetadata && ctx.chatMetadata.world_info) {
-    candidateNames.push(ctx.chatMetadata.world_info);
-  }
+  const pushName = (val) => {
+    if (typeof val === 'string' && val.trim()) {
+      candidateNames.push(val.trim());
+    } else if (Array.isArray(val)) {
+      val.forEach((v) => { if (typeof v === 'string' && v.trim()) candidateNames.push(v.trim()); });
+    }
+  };
+
+  // Collect ALL active SillyTavern lorebook names: chat-bound, character-bound, and global
+  pushName(ctx.chatMetadata?.world_info);
+  pushName(ctx.chatMetadata?.lorebook);
   if (Array.isArray(ctx.characters) && ctx.characterId !== undefined && ctx.characters[ctx.characterId]) {
-    const charWorld = ctx.characters[ctx.characterId]?.data?.extensions?.world;
-    if (charWorld) candidateNames.push(charWorld);
+    const charData = ctx.characters[ctx.characterId];
+    pushName(charData?.data?.extensions?.world);
+    pushName(charData?.data?.character_book?.name);
   }
-  if (Array.isArray(ctx.selected_world_info)) {
-    candidateNames.push(...ctx.selected_world_info);
-  } else if (typeof window.selected_world_info === 'object' && Array.isArray(window.selected_world_info)) {
-    candidateNames.push(...window.selected_world_info);
+  pushName(ctx.selected_world_info);
+  pushName(window.selected_world_info);
+  pushName(worldInfoMod?.selected_world_info);
+
+  const uniqueNames = [...new Set(candidateNames)];
+  const collected = [];
+  const loadedBookNames = [];
+  const loadedSet = new Set();
+
+  const addFromData = (data, label) => {
+    if (!data) return false;
+    const rawEntries = data.entries ?? (Array.isArray(data) ? data : null);
+    const list = normalizeEntriesList(rawEntries);
+    if (list.length === 0) return false;
+    list.forEach((entry) => collected.push(entry));
+    if (label && !loadedSet.has(label)) {
+      loadedSet.add(label);
+      loadedBookNames.push(label);
+    }
+    return true;
+  };
+
+  // 1) Try embedded character_book directly on active character card
+  if (Array.isArray(ctx.characters) && ctx.characterId !== undefined && ctx.characters[ctx.characterId]) {
+    const embeddedBook = ctx.characters[ctx.characterId]?.data?.character_book;
+    if (embeddedBook && embeddedBook.entries) {
+      addFromData(embeddedBook, embeddedBook.name || 'Character Book');
+    }
   }
 
-  const uniqueNames = [...new Set(candidateNames.filter(Boolean))];
-  if (uniqueNames.length > 0 && typeof ctx.loadWorldInfo === 'function') {
+  // 2) Try loadWorldInfo via context OR world-info.js module for every active lorebook name
+  const loaderFn =
+    (typeof ctx.loadWorldInfo === 'function' && ctx.loadWorldInfo) ||
+    (typeof worldInfoMod?.loadWorldInfo === 'function' && worldInfoMod.loadWorldInfo) ||
+    null;
+
+  if (loaderFn && uniqueNames.length > 0) {
     for (const name of uniqueNames) {
       try {
-        const data = await ctx.loadWorldInfo(name);
-        if (data && data.entries) {
-          bookName = bookName ? `${bookName}, ${name}` : name;
-          Object.values(data.entries).forEach((entry) => collected.push(entry));
-        }
+        const data = await loaderFn(name);
+        addFromData(data, name);
       } catch (err) {
         console.warn('[TDI] loadWorldInfo error for', name, err);
       }
     }
   }
 
-  // 2) Fallback: fetch /api/worldinfo/get directly if inside live SillyTavern
-  if (collected.length === 0 && uniqueNames.length > 0 && typeof fetch === 'function') {
+  // 3) Fallback: direct /api/worldinfo/get fetch for any active name not yet loaded
+  if (uniqueNames.length > 0 && typeof fetch === 'function') {
     for (const name of uniqueNames) {
+      if (loadedSet.has(name)) continue;
       try {
         const headers = { 'Content-Type': 'application/json' };
         if (typeof ctx.getRequestHeaders === 'function') {
@@ -546,10 +619,7 @@ async function readBoundLorebookEntries() {
         });
         if (res.ok) {
           const data = await res.json();
-          if (data && data.entries) {
-            bookName = bookName ? `${bookName}, ${name}` : name;
-            Object.values(data.entries).forEach((entry) => collected.push(entry));
-          }
+          addFromData(data, name);
         }
       } catch {
         // Ignore offline/non-ST fetches
@@ -557,76 +627,127 @@ async function readBoundLorebookEntries() {
     }
   }
 
-  // 3) Fallback: global window.world_info object
-  if (collected.length === 0 && ctx.world_info && typeof ctx.world_info === 'object') {
-    const entries = ctx.world_info.entries || ctx.world_info;
-    if (typeof entries === 'object') {
-      bookName = 'Active World Info';
-      Object.values(entries).forEach((entry) => {
-        if (entry && typeof entry === 'object') collected.push(entry);
-      });
+  // 4) Check direct context worldInfo / world_info / getWorldInfoData() sources
+  if (typeof ctx.getWorldInfoData === 'function') {
+    try {
+      const data = await ctx.getWorldInfoData();
+      addFromData(data, 'Active World Info');
+    } catch {
+      // Ignore unsupported adapter shape
     }
   }
+  if (ctx.worldInfo && typeof ctx.worldInfo === 'object') {
+    addFromData(ctx.worldInfo, 'World Info');
+  }
+  if (ctx.world_info && typeof ctx.world_info === 'object') {
+    addFromData(ctx.world_info, 'World Info');
+  }
+  if (worldInfoMod?.world_info && typeof worldInfoMod.world_info === 'object') {
+    addFromData(worldInfoMod.world_info, 'World Info');
+  }
 
-  return { bookName: bookName || 'Bound Lorebook', entries: collected };
+  return {
+    bookName: loadedBookNames.length > 0 ? loadedBookNames.join(', ') : (uniqueNames.join(', ') || 'Active World Info'),
+    entries: collected,
+    sourceNames: loadedBookNames
+  };
 }
 
 function classifyRole(entry) {
-  const keysStr = Array.isArray(entry.keys)
-    ? entry.keys.join(' ')
-    : Array.isArray(entry.key)
-      ? entry.key.join(' ')
-      : String(entry.keys || entry.key || '');
+  const keysStr = normalizeEntryKeys(entry).join(' ');
   const commentStr = String(entry.comment || entry.title || entry.name || '');
   const contentStr = String(entry.content || entry.entry || '');
   const combined = `${keysStr} ${commentStr} ${contentStr}`.toLowerCase();
 
-  // Explicit Host / Staff detection
-  const staffSignals = [
-    /\brole\s*[:=-]\s*(host|staff|chef|producer|intern)\b/,
+  // Explicit bracketed / key-value role tags checked first
+  if (/\[?\brole\s*[:=-]\s*host\b\]?/i.test(combined)) return 'Host';
+  if (/\[?\brole\s*[:=-]\s*(staff|chef|producer|intern|crew|medic)\b\]?/i.test(combined)) return 'Staff';
+  if (/\[?\brole\s*[:=-]\s*(camper|contestant)\b\]?/i.test(combined)) return 'Camper';
+
+  // Keyword signals
+  const hostSignals = [
     /\bchris\s*mclean\b/,
+    /\bco-?host\b/,
+    /\bshow\s*host\b/,
+    /\bhost\s+of\b/,
+    /\b\(host\)\b/,
+    /\bhost\b/
+  ];
+  const staffSignals = [
     /\bchef\s*hatchet\b/,
-    /\b(host|co-host|producer|intern|staff member|camp chef|medical staff)\b/
+    /\bcamp\s*chef\b/,
+    /\bproducer\b/,
+    /\bintern\b/,
+    /\bstaff\s*member\b/,
+    /\bmedical\s*staff\b/,
+    /\bcook\b/,
+    /\b\(staff\)\b/,
+    /\bstaff\b/
   ];
   const camperSignals = [
-    /\brole\s*[:=-]\s*(camper|contestant)\b/,
-    /\b(camper|contestant|screaming gophers|killer bass|gopher|bass)\b/
+    /\bcamper\b/,
+    /\bcontestant\b/,
+    /\bscreaming\s*gophers\b/,
+    /\bkiller\s*bass\b/,
+    /\bgopher\b/,
+    /\bbass\b/
   ];
 
-  if (staffSignals.some((re) => re.test(combined))) return 'Host/Staff';
+  if (hostSignals.some((re) => re.test(combined))) return 'Host';
+  if (staffSignals.some((re) => re.test(combined))) return 'Staff';
   if (camperSignals.some((re) => re.test(combined))) return 'Camper';
+
+  // Forgiving default: if an entry has a character-like name/keys and content, default to Camper
+  const hasContent = contentStr.trim().length > 0;
+  const hasIdentity = commentStr.trim().length > 0 || normalizeEntryKeys(entry).length > 0;
+  if (hasIdentity && hasContent) return 'Camper';
+
   return null;
+}
+
+function isGenericTitle(str) {
+  const clean = String(str || '').trim().toLowerCase();
+  if (!clean || clean.length < 2) return true;
+  const generics = new Set([
+    'entry', 'new entry', 'character', 'camper', 'contestant', 'host',
+    'staff', 'lore', 'info', 'profile', 'bio', 'note', 'untitled', 'tdi'
+  ]);
+  return generics.has(clean);
 }
 
 function extractCharacterName(entry) {
   const comment = String(entry.comment || entry.title || entry.name || '').trim();
-  const rawKeys = Array.isArray(entry.keys)
-    ? entry.keys
-    : Array.isArray(entry.key)
-      ? entry.key
-      : [];
-  if (comment) {
-    // Strip role prefixes/suffixes like "[Camper] Gwen" or "Gwen - Camper"
+  const rawKeys = normalizeEntryKeys(entry);
+
+  if (comment && !isGenericTitle(comment)) {
     const cleaned = comment
       .replace(/\[[^\]]*\]/g, '')
-      .replace(/\((camper|host|staff|contestant|chef|gopher|bass)[^)]*\)/gi, '')
-      .replace(/\s*[-–|:]\s*(camper|host|staff|contestant|bio|profile).*$/i, '')
+      .replace(/\((camper|host|staff|contestant|chef|gopher|bass|role)[^)]*\)/gi, '')
+      .replace(/\s*[-–|:]\s*(camper|host|staff|contestant|bio|profile|role).*$/i, '')
       .trim();
-    if (cleaned.length >= 2) return cleaned;
+    if (cleaned.length >= 2 && !isGenericTitle(cleaned)) return cleaned;
   }
-  const roleWords = new Set(['camper', 'contestant', 'host', 'staff', 'gopher', 'bass', 'tdi', 'character']);
-  const firstGoodKey = rawKeys.map((k) => String(k).trim()).find((k) => k && !roleWords.has(k.toLowerCase()));
-  return firstGoodKey || 'Unknown Camper';
+
+  const roleWords = new Set([
+    'camper', 'contestant', 'host', 'staff', 'chef', 'gopher', 'bass',
+    'tdi', 'character', 'total drama', 'wawanakwa', 'cook', 'intern', 'producer'
+  ]);
+  const firstGoodKey = rawKeys.find((k) => !roleWords.has(k.toLowerCase()) && !isGenericTitle(k));
+  if (firstGoodKey) return firstGoodKey;
+
+  if (rawKeys[0]) return rawKeys[0];
+  return comment || '';
 }
 
 function extractBlurb(content) {
   const text = String(content || '').replace(/\s+/g, ' ').trim();
-  if (!text) return 'Camp Wawanakwa contestant entry.';
+  if (!text) return '';
   return text.length > 96 ? `${text.slice(0, 93).trim()}...` : text;
 }
 
 function detectInitialTeam(entry) {
-  const combined = `${(entry.keys || entry.key || '')} ${entry.comment || ''} ${entry.content || ''}`.toLowerCase();
+  const keysStr = normalizeEntryKeys(entry).join(' ');
+  const combined = `${keysStr} ${entry.comment || ''} ${entry.content || ''}`.toLowerCase();
   if (/\bteam\s*[:=-]\s*(screaming\s*)?gophers?\b/.test(combined)) return 'gophers';
   if (/\bteam\s*[:=-]\s*(killer\s*)?bass\b/.test(combined)) return 'bass';
   return 'unassigned';
@@ -1755,6 +1876,9 @@ export function initTdiExtension(options = {}) {
     typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
 
   let activeModalBackdrop = null;
+  let castFormOpen = false;
+  let editingCharacterId = null;
+  let castStatusMsg = '';
 
   const closeAllModals = () => {
     if (activeModalBackdrop && activeModalBackdrop.parentNode) {
@@ -2362,14 +2486,21 @@ export function initTdiExtension(options = {}) {
     const filtered = state.characters.filter((c) => {
       if (filter === 'all') return true;
       if (filter === 'active') return c.status === 'Active';
-      if (filter === 'gophers') return c.team === 'gophers';
-      if (filter === 'bass') return c.team === 'bass';
-      if (filter === 'staff') return c.role === 'Host/Staff';
+      if (filter === 'gophers') return c.role === 'Camper' && c.team === 'gophers';
+      if (filter === 'bass') return c.role === 'Camper' && c.team === 'bass';
+      if (filter === 'staff') return isStaffRole(c.role);
       if (filter === 'eliminated') return c.status === 'Eliminated';
       return true;
     });
 
     const camperCount = state.characters.filter((c) => c.role === 'Camper' && c.status === 'Active').length;
+    const editingChar = editingCharacterId
+      ? state.characters.find((c) => c.id === editingCharacterId) || null
+      : null;
+
+    const formRole = editingChar ? (editingChar.role === 'Host/Staff' ? 'Staff' : editingChar.role) : 'Camper';
+    const formTeam = editingChar ? (isStaffRole(editingChar.role) ? 'unassigned' : editingChar.team) : 'unassigned';
+    const formStatus = editingChar ? editingChar.status : 'Active';
 
     return `
       <div class="tdi-section-head">
@@ -2380,9 +2511,62 @@ export function initTdiExtension(options = {}) {
       <div class="tdi-btn-row">
         <button type="button" class="tdi-btn tdi-btn-primary" id="tdi-scan-lorebook">Scan Lorebook</button>
         <button type="button" class="tdi-btn" id="tdi-assign-teams" ${camperCount < 2 ? 'disabled' : ''}>Assign Teams</button>
+        <button type="button" class="tdi-btn tdi-btn-create" id="tdi-toggle-create-char">${castFormOpen && !editingChar ? 'Close Form' : '+ Create Character'}</button>
       </div>
 
+      ${castStatusMsg ? `<div class="tdi-cast-status">${escapeHtml(castStatusMsg)}</div>` : ''}
       ${state.lastLorebookName ? `<div class="tdi-muted">Last scan: ${escapeHtml(state.lastLorebookName)}</div>` : ''}
+
+      ${castFormOpen ? `
+        <form class="tdi-card tdi-char-form" id="tdi-char-form">
+          <div class="tdi-section-head">
+            <h4 class="tdi-char-form-title">${editingChar ? `Edit ${escapeHtml(editingChar.name)}` : 'Create Character'}</h4>
+          </div>
+
+          <label class="tdi-field">
+            <span class="tdi-field-label">Name *</span>
+            <input type="text" class="tdi-input" id="tdi-char-name" required maxlength="60" placeholder="e.g., Noah, Courtney, Chef..." value="${escapeHtml(editingChar?.name || '')}" />
+          </label>
+
+          <div class="tdi-form-grid">
+            <label class="tdi-field">
+              <span class="tdi-field-label">Role</span>
+              <select class="tdi-select" id="tdi-char-role">
+                <option value="Camper" ${formRole === 'Camper' ? 'selected' : ''}>Camper</option>
+                <option value="Host" ${formRole === 'Host' ? 'selected' : ''}>Host</option>
+                <option value="Staff" ${formRole === 'Staff' ? 'selected' : ''}>Staff</option>
+              </select>
+            </label>
+
+            <label class="tdi-field">
+              <span class="tdi-field-label">Status</span>
+              <select class="tdi-select" id="tdi-char-status">
+                <option value="Active" ${formStatus === 'Active' ? 'selected' : ''}>Active</option>
+                <option value="Eliminated" ${formStatus === 'Eliminated' ? 'selected' : ''}>Eliminated</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="tdi-field">
+            <span class="tdi-field-label">Team</span>
+            <select class="tdi-select" id="tdi-char-team" ${isStaffRole(formRole) ? 'disabled' : ''}>
+              <option value="unassigned" ${formTeam === 'unassigned' ? 'selected' : ''}>Unassigned</option>
+              <option value="gophers" ${formTeam === 'gophers' ? 'selected' : ''}>Screaming Gophers</option>
+              <option value="bass" ${formTeam === 'bass' ? 'selected' : ''}>Killer Bass</option>
+            </select>
+          </label>
+
+          <label class="tdi-field">
+            <span class="tdi-field-label">Short Bio / Archetype (optional)</span>
+            <textarea class="tdi-textarea" id="tdi-char-bio" rows="2" maxlength="220" placeholder="Personality notes or challenge strengths...">${escapeHtml(editingChar?.blurb || '')}</textarea>
+          </label>
+
+          <div class="tdi-btn-row" style="justify-content:flex-end;">
+            <button type="button" class="tdi-btn tdi-btn-sm" id="tdi-char-cancel">Cancel</button>
+            <button type="submit" class="tdi-btn tdi-btn-primary tdi-btn-sm" id="tdi-char-save">Save Character</button>
+          </div>
+        </form>
+      ` : ''}
 
       <div class="tdi-filters">
         ${[
@@ -2390,7 +2574,7 @@ export function initTdiExtension(options = {}) {
           ['active', 'Active'],
           ['gophers', 'Gophers'],
           ['bass', 'Bass'],
-          ['staff', 'Staff'],
+          ['staff', 'Host/Staff'],
           ['eliminated', 'Out']
         ].map(([id, label]) => `
           <button type="button" class="tdi-filter-btn ${filter === id ? 'tdi-active' : ''}" data-cast-filter="${id}">${label}</button>
@@ -2399,20 +2583,22 @@ export function initTdiExtension(options = {}) {
 
       ${filtered.length === 0 ? `
         <div class="tdi-card">
-          <div class="tdi-muted">No matching characters loaded yet. Click <strong>Scan Lorebook</strong> to import entries tagged with Camper, Host, or Staff from your active World Info.</div>
+          <div class="tdi-muted">No matching characters loaded yet. Click <strong>Scan Lorebook</strong> to import from your active World Info, or tap <strong>+ Create Character</strong> to add someone manually.</div>
         </div>
       ` : `
         <div class="tdi-roster-grid">
           ${filtered.map((c) => {
-            const teamClass = c.role === 'Host/Staff'
+            const staff = isStaffRole(c.role);
+            const normalizedRole = c.role === 'Host/Staff' ? 'Staff' : c.role;
+            const teamClass = staff
               ? 'staff'
               : c.team === 'gophers'
                 ? 'gophers'
                 : c.team === 'bass'
                   ? 'bass'
                   : 'unassigned';
-            const teamLabel = c.role === 'Host/Staff'
-              ? 'Host / Staff'
+            const teamLabel = staff
+              ? normalizedRole
               : c.team === 'gophers'
                 ? 'Screaming Gophers'
                 : c.team === 'bass'
@@ -2422,19 +2608,32 @@ export function initTdiExtension(options = {}) {
 
             return `
               <div class="tdi-cast-card tdi-team-${teamClass} ${c.status === 'Eliminated' ? 'tdi-eliminated' : ''}">
-                <h4 class="tdi-cast-name">${escapeHtml(c.name)}</h4>
+                <div class="tdi-cast-head">
+                  <h4 class="tdi-cast-name">${escapeHtml(c.name)}</h4>
+                  ${c.isCustom ? '<span class="tdi-custom-tag">Manual</span>' : ''}
+                </div>
                 <div class="tdi-cast-meta">
                   <span class="tdi-team-tag ${teamClass}">${teamLabel}</span>
                   <span>·</span>
-                  <span>${escapeHtml(c.role)}</span>
-                  <span>·</span>
                   <span>${escapeHtml(c.status)}</span>
+                  <span>·</span>
+                  <span>${escapeHtml(locShort)}</span>
                 </div>
-                <div class="tdi-muted" style="font-size:11.5px;">At: ${escapeHtml(locShort)}</div>
+                ${c.blurb ? `<div class="tdi-cast-blurb">${escapeHtml(c.blurb)}</div>` : ''}
+                <div class="tdi-cast-role-row">
+                  <label class="tdi-muted" style="font-size:11px;">Role:</label>
+                  <select class="tdi-role-select" data-set-role="${escapeHtml(c.id)}" aria-label="Change role for ${escapeHtml(c.name)}">
+                    <option value="Camper" ${normalizedRole === 'Camper' ? 'selected' : ''}>Camper</option>
+                    <option value="Host" ${normalizedRole === 'Host' ? 'selected' : ''}>Host</option>
+                    <option value="Staff" ${normalizedRole === 'Staff' ? 'selected' : ''}>Staff</option>
+                  </select>
+                </div>
                 <div class="tdi-cast-actions">
-                  ${c.role === 'Camper' ? `<button type="button" class="tdi-mini-btn" data-cycle-team="${escapeHtml(c.id)}">Team</button>` : ''}
-                  <button type="button" class="tdi-mini-btn" data-toggle-status="${escapeHtml(c.id)}">${c.status === 'Active' ? 'Mark Out' : 'Restore'}</button>
+                  ${!staff ? `<button type="button" class="tdi-mini-btn" data-cycle-team="${escapeHtml(c.id)}">Team</button>` : ''}
+                  <button type="button" class="tdi-mini-btn" data-toggle-status="${escapeHtml(c.id)}">${c.status === 'Active' ? 'Out' : 'In'}</button>
                   <button type="button" class="tdi-mini-btn" data-move-char="${escapeHtml(c.id)}" title="Move to selected map location">Pin</button>
+                  <button type="button" class="tdi-mini-btn" data-edit-char="${escapeHtml(c.id)}" title="Edit character">Edit</button>
+                  ${c.isCustom ? `<button type="button" class="tdi-mini-btn tdi-mini-btn-danger" data-delete-char="${escapeHtml(c.id)}" title="Delete character">Del</button>` : ''}
                 </div>
               </div>
             `;
@@ -2744,43 +2943,165 @@ export function initTdiExtension(options = {}) {
     if (scanBtn) {
       scanBtn.onclick = async () => {
         const { bookName, entries } = await readBoundLorebookEntries();
-        const existingByName = new Map(
-          state.characters.map((c) => [c.name.toLowerCase(), c])
-        );
-        const scanned = [];
-        const seen = new Set();
-
-        for (const entry of entries) {
-          if (entry && entry.disable === true) continue;
-          const role = classifyRole(entry);
-          if (!role) continue;
-          const name = extractCharacterName(entry);
-          const key = name.toLowerCase();
-          if (seen.has(key)) continue;
-          seen.add(key);
-
-          const prev = existingByName.get(key);
-          scanned.push({
-            id: prev?.id || `char_${key.replace(/[^a-z0-9]+/g, '_')}`,
-            name,
-            role,
-            blurb: extractBlurb(entry.content),
-            status: prev?.status || 'Active',
-            team: role === 'Host/Staff' ? 'staff' : (prev?.team || detectInitialTeam(entry)),
-            locationId: prev?.locationId || (role === 'Host/Staff' ? 'main_lodge' : pickRandom(['main_lodge', 'gopher_cabin', 'bass_cabin', 'wawanakwa_beach', 'campfire_pit', 'challenge_field']))
-          });
-        }
-
-        if (scanned.length === 0) {
-          showToast('No Camper/Host/Staff entries found in bound lorebook.');
+        if (!entries || entries.length === 0) {
+          castStatusMsg = 'No active World Info / Lorebook entries found. Bind a lorebook in SillyTavern or use + Create Character.';
+          showToast('No active lorebook loaded.');
           return;
         }
 
-        state.characters = scanned;
+        const existingByName = new Map(
+          state.characters.map((c) => [c.name.toLowerCase(), c])
+        );
+        const merged = [];
+        const seen = new Set();
+        let addedCount = 0;
+
+        // Keep manually created characters first / always preserved across rescans
+        state.characters.filter((c) => c.isCustom).forEach((c) => {
+          const key = c.name.toLowerCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(c);
+          }
+        });
+
+        for (const entry of entries) {
+          if (!entry || entry.disable === true) continue;
+          const name = extractCharacterName(entry);
+          if (!name) continue;
+          const key = name.toLowerCase();
+          if (seen.has(key)) continue;
+
+          const detectedRole = classifyRole(entry);
+          if (!detectedRole) continue;
+          seen.add(key);
+
+          const prev = existingByName.get(key);
+          if (!prev) addedCount += 1;
+
+          const role = prev?.role === 'Host/Staff' ? 'Staff' : (prev?.role || detectedRole);
+          const staff = isStaffRole(role);
+          merged.push({
+            id: prev?.id || `char_${key.replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36).slice(-3)}`,
+            name: prev?.name || name,
+            role,
+            blurb: prev?.blurb || extractBlurb(entry.content),
+            status: prev?.status || 'Active',
+            team: staff ? 'staff' : (prev?.team && prev.team !== 'staff' ? prev.team : detectInitialTeam(entry)),
+            locationId: prev?.locationId || (staff ? 'main_lodge' : pickRandom(['main_lodge', 'gopher_cabin', 'bass_cabin', 'wawanakwa_beach', 'campfire_pit', 'challenge_field'])),
+            isCustom: Boolean(prev?.isCustom)
+          });
+        }
+
+        if (merged.length === 0) {
+          castStatusMsg = `Scanned ${entries.length} entries in "${bookName}" → Found 0 character profiles.`;
+          showToast('No usable character entries found.');
+          return;
+        }
+
+        state.characters = merged;
         state.lastLorebookName = bookName;
+        castStatusMsg = `Scanned ${entries.length} entries → Found ${merged.length} characters (${addedCount} new)`;
         persistState(state);
         SoundFX.score();
-        showToast(`Scanned ${scanned.length} character(s) from ${bookName}.`);
+        showToast(castStatusMsg);
+      };
+    }
+
+    const createToggleBtn = drawer.querySelector('#tdi-toggle-create-char');
+    if (createToggleBtn) {
+      createToggleBtn.onclick = () => {
+        if (castFormOpen && !editingCharacterId) {
+          castFormOpen = false;
+        } else {
+          castFormOpen = true;
+          editingCharacterId = null;
+        }
+        SoundFX.click();
+        render();
+        const nameInput = drawer.querySelector('#tdi-char-name');
+        if (nameInput) nameInput.focus();
+      };
+    }
+
+    const charForm = drawer.querySelector('#tdi-char-form');
+    if (charForm) {
+      const roleSelect = charForm.querySelector('#tdi-char-role');
+      const teamSelect = charForm.querySelector('#tdi-char-team');
+      if (roleSelect && teamSelect) {
+        roleSelect.onchange = () => {
+          const staffNow = isStaffRole(roleSelect.value);
+          teamSelect.disabled = staffNow;
+          if (staffNow) teamSelect.value = 'unassigned';
+        };
+      }
+
+      const cancelBtn = charForm.querySelector('#tdi-char-cancel');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          castFormOpen = false;
+          editingCharacterId = null;
+          render();
+        };
+      }
+
+      charForm.onsubmit = (e) => {
+        e.preventDefault();
+        const nameVal = charForm.querySelector('#tdi-char-name').value.trim();
+        if (!nameVal) {
+          showToast('Character name is required.');
+          return;
+        }
+        const roleVal = charForm.querySelector('#tdi-char-role').value;
+        const statusVal = charForm.querySelector('#tdi-char-status').value;
+        const rawTeamVal = charForm.querySelector('#tdi-char-team').value;
+        const bioVal = charForm.querySelector('#tdi-char-bio').value.trim();
+        const staff = isStaffRole(roleVal);
+        const finalTeam = staff ? 'staff' : rawTeamVal;
+
+        if (editingCharacterId) {
+          const target = state.characters.find((c) => c.id === editingCharacterId);
+          if (target) {
+            target.name = nameVal;
+            target.role = roleVal;
+            target.status = statusVal;
+            target.team = finalTeam;
+            target.blurb = bioVal;
+            if (statusVal === 'Eliminated') target.locationId = 'boat_of_losers';
+            else if (target.locationId === 'boat_of_losers') {
+              target.locationId = finalTeam === 'gophers' ? 'gopher_cabin' : finalTeam === 'bass' ? 'bass_cabin' : 'main_lodge';
+            }
+          }
+          castStatusMsg = `Updated "${nameVal}".`;
+        } else {
+          const id = `custom_${nameVal.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36).slice(-4)}`;
+          const startLoc = statusVal === 'Eliminated'
+            ? 'boat_of_losers'
+            : staff
+              ? 'main_lodge'
+              : finalTeam === 'gophers'
+                ? 'gopher_cabin'
+                : finalTeam === 'bass'
+                  ? 'bass_cabin'
+                  : 'main_lodge';
+          state.characters.unshift({
+            id,
+            name: nameVal,
+            role: roleVal,
+            team: finalTeam,
+            status: statusVal,
+            blurb: bioVal,
+            locationId: startLoc,
+            isCustom: true
+          });
+          castStatusMsg = `Added "${nameVal}" (${roleVal}) to the cast.`;
+        }
+
+        castFormOpen = false;
+        editingCharacterId = null;
+        persistState(state);
+        SoundFX.score();
+        showToast(castStatusMsg);
       };
     }
 
@@ -2791,7 +3112,7 @@ export function initTdiExtension(options = {}) {
           state.characters.filter((c) => c.role === 'Camper' && c.status === 'Active')
         );
         if (activeCampers.length < 2) {
-          showToast('Scan at least 2 active campers first.');
+          showToast('Scan or create at least 2 active campers first.');
           return;
         }
         const gopherNames = [];
@@ -2820,6 +3141,23 @@ export function initTdiExtension(options = {}) {
       btn.onclick = () => {
         state.castFilter = btn.dataset.castFilter;
         persistState(state);
+        render();
+      };
+    });
+
+    drawer.querySelectorAll('[data-set-role]').forEach((sel) => {
+      sel.onchange = () => {
+        const char = state.characters.find((c) => c.id === sel.dataset.setRole);
+        if (!char) return;
+        const nextRole = sel.value;
+        char.role = nextRole;
+        if (isStaffRole(nextRole)) {
+          char.team = 'staff';
+        } else if (char.team === 'staff') {
+          char.team = 'unassigned';
+        }
+        persistState(state);
+        SoundFX.click();
         render();
       };
     });
@@ -2858,6 +3196,33 @@ export function initTdiExtension(options = {}) {
         persistState(state);
         SoundFX.click();
         showToast(`Tracked ${char.name} at ${LOCATION_MAP[state.selectedLocationId]?.short || 'location'}.`);
+      };
+    });
+
+    drawer.querySelectorAll('[data-edit-char]').forEach((btn) => {
+      btn.onclick = () => {
+        editingCharacterId = btn.dataset.editChar;
+        castFormOpen = true;
+        SoundFX.click();
+        render();
+        const form = drawer.querySelector('#tdi-char-form');
+        if (form) form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+    });
+
+    drawer.querySelectorAll('[data-delete-char]').forEach((btn) => {
+      btn.onclick = () => {
+        const char = state.characters.find((c) => c.id === btn.dataset.deleteChar);
+        if (!char) return;
+        state.characters = state.characters.filter((c) => c.id !== char.id);
+        if (editingCharacterId === char.id) {
+          editingCharacterId = null;
+          castFormOpen = false;
+        }
+        castStatusMsg = `Removed "${char.name}".`;
+        persistState(state);
+        SoundFX.click();
+        showToast(castStatusMsg);
       };
     });
 
