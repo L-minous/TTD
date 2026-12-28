@@ -813,6 +813,7 @@ body.tdi-scroll-lock {
 
 .tdi-cast-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-top: auto;
   padding-top: 6px;
@@ -836,6 +837,130 @@ body.tdi-scroll-lock {
 .tdi-mini-btn:hover {
   color: var(--tdi-text);
   border-color: var(--tdi-hazard);
+}
+
+.tdi-mini-btn-danger:hover {
+  color: #fecaca;
+  border-color: #ef4444;
+  background: rgba(220, 38, 38, 0.22);
+}
+
+.tdi-btn-create {
+  border-color: var(--tdi-hazard);
+  color: var(--tdi-hazard);
+}
+
+.tdi-cast-status {
+  padding: 8px 11px;
+  border-radius: var(--tdi-radius-sm);
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tdi-char-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-color: var(--tdi-hazard);
+  background: var(--tdi-surface);
+}
+
+.tdi-char-form-title {
+  margin: 0;
+  font-family: var(--tdi-font-display);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--tdi-hazard);
+}
+
+.tdi-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tdi-field-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tdi-text-muted);
+}
+
+.tdi-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tdi-select,
+.tdi-textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: var(--tdi-radius-sm);
+  border: 1px solid var(--tdi-border-strong);
+  background: var(--tdi-surface-inset);
+  color: var(--tdi-text);
+  font-family: var(--tdi-font-body);
+  font-size: 13.5px;
+}
+
+.tdi-textarea {
+  resize: vertical;
+  min-height: 62px;
+  line-height: 1.4;
+}
+
+.tdi-select:focus,
+.tdi-textarea:focus {
+  outline: none;
+  border-color: var(--tdi-hazard);
+}
+
+.tdi-cast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tdi-custom-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  flex-shrink: 0;
+}
+
+.tdi-cast-blurb {
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #b7c6ba;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tdi-cast-role-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tdi-role-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--tdi-border-strong);
+  background: var(--tdi-surface-inset);
+  color: var(--tdi-text);
+  font-size: 12px;
+  font-weight: 600;
+  touch-action: manipulation;
 }
 
 /* ========================
@@ -1641,9 +1766,22 @@ body.tdi-scroll-lock {
     min-height: 56px;
   }
 
-  .tdi-input {
+  .tdi-input,
+  .tdi-select,
+  .tdi-textarea {
     min-height: 44px;
     font-size: 16px; /* Prevents Android/iOS input auto-zoom */
+    touch-action: manipulation;
+  }
+
+  .tdi-role-select {
+    min-height: 44px;
+    font-size: 14px;
+    touch-action: manipulation;
+  }
+
+  .tdi-form-grid {
+    grid-template-columns: 1fr;
   }
 }
 
